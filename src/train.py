@@ -37,20 +37,26 @@ class TextDataset(Dataset):
 
 def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
 
-    if torch.accelerator.is_available():
-        device = torch.accelerator.current_accelerator()
+    if torch.cuda.is_available():
+        device = 'cuda'
     else:
         device = 'cpu'
 
-    with open('../data/input.txt', 'r') as f:
+    with open('data/input.txt', 'r') as f:
         text = f.read()
     tokenizer = Tokenizer(text)
     token_list = torch.tensor(tokenizer.tokenize(), device=device)
     train_split = int(len(token_list) * 0.9)
     train_ds = TextDataset(token_list[:train_split], context_length)
     val_ds = TextDataset(token_list[train_split:], context_length)
-    loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=True)
+    if device == 'cpu':
+        loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=4)
+        val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=True, num_workers=4)
+    else:
+        loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+        val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=True)
+    n_batches = len(loader)
+    logging.info('Number of training batches: %d', n_batches)
 
     model = GPT(
         vocab_size=tokenizer.vocab_size,
@@ -64,7 +70,7 @@ def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
     train_losses = []
     val_losses = []
 
-    checkpoints_path = Path('../model/')
+    checkpoints_path = Path('model/')
     checkpoints_path.mkdir(parents=True, exist_ok=True)
 
     for e in range(epochs):
@@ -80,7 +86,7 @@ def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
             y_score = out.reshape(-1, tokenizer.vocab_size)
             loss = torch.nn.functional.cross_entropy(y_score, y_true)
             loss_numeric = loss.item()
-            if idx % 10_000 == 0:
+            if idx % (n_batches // 20) == 0:
                 logging.info('Loss at step %d: %.5f', idx, loss_numeric)
             epoch_train_loss.append(loss_numeric)
             loss.backward()
