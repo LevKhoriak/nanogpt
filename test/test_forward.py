@@ -16,7 +16,17 @@ logging.basicConfig(
 
 @pytest.fixture
 def device():
-    return 'mps'
+    try:
+        if torch.mps.is_available():
+            device = 'mps'
+    except Exception as e:
+        logging.warning(
+            'torch.mps.is_available() call failed because of the following: %s\nchecking for CUDA now', e)
+        if torch.cuda.is_available():
+            device = 'cuda'
+        else:
+            device = 'cpu'
+    return device
 
 @pytest.fixture
 def vocab_size():
