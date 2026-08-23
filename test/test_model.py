@@ -49,8 +49,16 @@ def n_blocks():
     return 2
 
 @pytest.fixture
+def n_heads():
+    return 4
+
+@pytest.fixture
 def sequence_length():
     return 20
+
+@pytest.fixture
+def dropout_rate():
+    return 0.2
 
 @pytest.fixture
 def sample_batch(vocab_size, batch_size, context_length, device):
@@ -65,32 +73,35 @@ def token_sequence(vocab_size, sequence_length, device):
     return torch.randint(0, vocab_size, (sequence_length,)).to(device)
 
 @pytest.fixture
-def small_gpt(vocab_size, context_length, embed_dim, n_blocks, device):
+def small_gpt(vocab_size, context_length, embed_dim, n_blocks, n_heads, dropout_rate, device):
     return GPT(
         vocab_size=vocab_size,
         context_length=context_length,
         embed_dim=embed_dim,
-        n_blocks=n_blocks
+        n_blocks=n_blocks,
+        n_heads=n_heads,
+        dropout_rate=dropout_rate
     ).to(device)
 
 def test_forward_shape(small_gpt, sample_batch, batch_size, context_length, vocab_size):
     out = small_gpt(sample_batch)
     assert out.shape == (batch_size, context_length, vocab_size) 
 
-def test_attn_seq(embed_batch, device):
+def test_attn_seq(embed_batch, dropout_rate, device):
     seq = embed_batch[0]
     shape = seq.shape
-    attn = Attention(shape[-1], shape[-1]).to(device)
+    attn = Attention(shape[-1], shape[-1], dropout_rate).to(device)
     out = attn(seq)
     assert out.shape == shape
 
-def test_attn_batch(embed_batch, device):
+def test_attn_batch(embed_batch, dropout_rate, device):
     embed_dim = embed_batch.shape[-1]
-    attn = Attention(embed_dim, embed_dim).to(device)
+    attn = Attention(embed_dim, embed_dim, dropout_rate).to(device)
     out = attn(embed_batch)
     assert out.shape == embed_batch.shape
 
 def test_future_token_change(sample_batch, small_gpt, vocab_size):
+    small_gpt.eval()
     out = small_gpt(sample_batch)
     t0_distribution = out[:, 0, :]
     future_changed = sample_batch.clone().detach()
@@ -126,3 +137,10 @@ def test_dataset_bounds(token_sequence, context_length):
     x0, y0 = ds[0]
     assert torch.equal(x0, seq_x0)
     assert torch.equal(y0, seq_y0)
+
+def test_generation(small_gpt, device):
+    n_tokens = 100
+    result = small_gpt.generate(n_tokens)
+    assert len(result) == n_tokens
+
+    assert all(t.device.type == device for t in result)
