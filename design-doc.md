@@ -29,3 +29,18 @@ Includes only the OG transformer from the 2017 paper, no KV cache, not RoPE or a
 ## Data
 
 The dataset used is Tiny Shakespear by Karpathy from GH: https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt 
+
+## Experiment Log
+
+### Run 1 — small config, baseline (2026-08-22)
+- Config: embed_dim=16, n_blocks=2, context_length=16, batch_size=256, lr=3e-4, epochs=5
+- Result: train loss 2.08, val loss 2.14 — converged smoothly, no overfitting
+- Notes: batch_size=4 initially made this impractically slow (400k+ steps/epoch);
+  batch_size=256 fixed it (3921 steps/epoch)
+
+### Run 2 — large config, overfit (2026-08-22)
+- Config: embed_dim=512, n_blocks=4, context_length=128, batch_size=256, lr=3e-4
+- Result: train loss 0.38 (still dropping) / val loss 2.32 (diverging) after <1 epoch
+- Diagnosis: model capacity too large relative to corpus size + no regularization
+  → straightforward overfitting/memorization, not a bug
+- Next steps: add dropout, reconsider epoch count / early stopping, retry
