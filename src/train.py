@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 import pickle
+from time import time
 
 logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s',
@@ -35,13 +36,18 @@ class TextDataset(Dataset):
         y = self.tokens[idx+1:idx+self.context_length+1]
         return (x, y)
 
-def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
+def train(context_length, batch_size, embed_dim, n_blocks, n_heads, lr, dropout_rate, epochs):
 
-    if torch.cuda.is_available():
-        device = 'cuda'
-    else:
-        device = 'cpu'
-
+    try:
+        if torch.mps.is_available():
+            device = 'mps'
+    except Exception as e:
+        logging.warning('torch.mps is not available')
+        if torch.cuda.is_available():
+            device = 'cuda'
+        else:
+            device = 'cpu'
+    logging.info('Using device %s', device)
     with open('data/input.txt', 'r') as f:
         text = f.read()
     tokenizer = Tokenizer(text)
@@ -62,7 +68,9 @@ def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
         vocab_size=tokenizer.vocab_size,
         context_length=context_length,
         embed_dim=embed_dim,
-        n_blocks=n_blocks
+        n_blocks=n_blocks,
+        n_heads=n_heads,
+        dropout_rate=dropout_rate,
     ).to(device)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
@@ -70,7 +78,7 @@ def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
     train_losses = []
     val_losses = []
 
-    checkpoints_path = Path('model/')
+    checkpoints_path = Path(f'model/{time()}/')
     checkpoints_path.mkdir(parents=True, exist_ok=True)
 
     for e in range(epochs):
@@ -110,12 +118,12 @@ def train(context_length, batch_size, embed_dim, n_blocks, lr, epochs):
         train_losses.append(epoch_train_loss)
         val_losses.append(epoch_val_loss)
 
-        with open(f'model/train_losses.pkl', 'wb') as f:
+        with open(checkpoints_path / 'train_losses.pkl', 'wb') as f:
             pickle.dump(train_losses, f)
             
-        with open(f'model/val_losses.pkl', 'wb') as f:
+        with open(checkpoints_path / 'val_losses.pkl', 'wb') as f:
             pickle.dump(val_losses, f)
 
-        torch.save(model.state_dict(), f'model/checkpoint_{e}.pt')
+        torch.save(model.state_dict(), checkpoints_path / f'checkpoint_{e}.pt')
 
     return (model, train_losses, val_losses)
